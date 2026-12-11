@@ -404,6 +404,32 @@ func TestHandlerHTTP(t *testing.T) {
 			body:   "method not allowed\n",
 		},
 		{
+			name:         "GET well-known with mixed-case host",
+			overrideHost: "Domain.TEST",
+			method:       "GET",
+			path:         "/.well-known/openid-configuration",
+			code:         http.StatusOK,
+			body: `{
+  "issuer": "https://domain.test",
+  "jwks_uri": "https://domain.test/keys",
+  "authorization_endpoint": "",
+  "response_types_supported": [
+    "id_token"
+  ],
+  "subject_types_supported": [
+    "public"
+  ],
+  "id_token_signing_alg_values_supported": [
+    "RS256",
+    "ES256",
+    "ES384",
+    "ML-DSA-44",
+    "ML-DSA-65",
+    "ML-DSA-87"
+  ]
+}`,
+		},
+		{
 			name:         "disallowed domain",
 			method:       "GET",
 			overrideHost: "bad.domain.test",
@@ -491,14 +517,15 @@ func TestHandlerProxied(t *testing.T) {
 	log, _ := test.NewNullLogger()
 	log.Level = logrus.DebugLevel
 	testCases := []struct {
-		name     string
-		method   string
-		path     string
-		jwks     *jose.JSONWebKeySet
-		modTime  time.Time
-		pollTime time.Time
-		code     int
-		body     string
+		name          string
+		forwardedHost string
+		method        string
+		path          string
+		jwks          *jose.JSONWebKeySet
+		modTime       time.Time
+		pollTime      time.Time
+		code          int
+		body          string
 	}{
 		{
 			name:   "GET well-known",
@@ -508,6 +535,58 @@ func TestHandlerProxied(t *testing.T) {
 			body: `{
   "issuer": "https://domain.test",
   "jwks_uri": "https://domain.test/keys",
+  "authorization_endpoint": "",
+  "response_types_supported": [
+    "id_token"
+  ],
+  "subject_types_supported": [
+    "public"
+  ],
+  "id_token_signing_alg_values_supported": [
+    "RS256",
+    "ES256",
+    "ES384",
+    "ML-DSA-44",
+    "ML-DSA-65",
+    "ML-DSA-87"
+  ]
+}`,
+		},
+		{
+			name:          "GET well-known with mixed-case forwarded host",
+			forwardedHost: "Domain.TEST",
+			method:        "GET",
+			path:          "/.well-known/openid-configuration",
+			code:          http.StatusOK,
+			body: `{
+  "issuer": "https://domain.test",
+  "jwks_uri": "https://domain.test/keys",
+  "authorization_endpoint": "",
+  "response_types_supported": [
+    "id_token"
+  ],
+  "subject_types_supported": [
+    "public"
+  ],
+  "id_token_signing_alg_values_supported": [
+    "RS256",
+    "ES256",
+    "ES384",
+    "ML-DSA-44",
+    "ML-DSA-65",
+    "ML-DSA-87"
+  ]
+}`,
+		},
+		{
+			name:          "GET well-known with mixed-case forwarded host and port",
+			forwardedHost: "Domain.TEST:8443",
+			method:        "GET",
+			path:          "/.well-known/openid-configuration",
+			code:          http.StatusOK,
+			body: `{
+  "issuer": "https://domain.test:8443",
+  "jwks_uri": "https://domain.test:8443/keys",
   "authorization_endpoint": "",
   "response_types_supported": [
     "id_token"
@@ -588,8 +667,12 @@ func TestHandlerProxied(t *testing.T) {
 			source.SetKeySet(testCase.jwks, testCase.modTime, testCase.pollTime)
 			r, err := http.NewRequest(testCase.method, "http://localhost"+testCase.path, nil)
 			require.NoError(t, err)
+			forwardedHost := "domain.test"
+			if testCase.forwardedHost != "" {
+				forwardedHost = testCase.forwardedHost
+			}
 			r.Header.Add("X-Forwarded-Scheme", "https")
-			r.Header.Add("X-Forwarded-Host", "domain.test")
+			r.Header.Add("X-Forwarded-Host", forwardedHost)
 			w := httptest.NewRecorder()
 			h, err := NewHandler(log, domainAllowlist(t, "domain.test"), source, false, false, nil, nil, "")
 			require.NoError(t, err)

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/gorilla/handlers"
@@ -76,11 +77,13 @@ func (h *Handler) serveWellKnown(w http.ResponseWriter, r *http.Request) {
 		urlScheme = "http"
 	}
 
+	host := lowercaseHostName(r.Host)
+
 	issuerURL := h.jwtIssuer
 	if h.jwtIssuer == nil {
 		issuerURL = &url.URL{
 			Scheme: urlScheme,
-			Host:   r.Host,
+			Host:   host,
 		}
 		if h.serverPathPrefix != "/" {
 			issuerURL.Path = h.serverPathPrefix
@@ -111,7 +114,7 @@ func (h *Handler) serveWellKnown(w http.ResponseWriter, r *http.Request) {
 		}
 		jwksURI = &url.URL{
 			Scheme: urlScheme,
-			Host:   r.Host,
+			Host:   host,
 			Path:   keysPath,
 		}
 	}
@@ -200,6 +203,16 @@ func (h *Handler) verifyHost(host string) error {
 		domain = host
 	}
 	return h.domainPolicy(domain)
+}
+
+// lowercaseHostName lowercases the domain name in a host or host:port value
+// so the discovery document does not depend on the casing the client chose.
+// The port, if any, is kept as sent.
+func lowercaseHostName(host string) string {
+	if _, port, err := net.SplitHostPort(host); err == nil {
+		return strings.ToLower(strings.TrimSuffix(host, port)) + port
+	}
+	return strings.ToLower(host)
 }
 
 func (h *Handler) enrichJwksKeys(jwkKeys []jose.JSONWebKey) []jose.JSONWebKey {

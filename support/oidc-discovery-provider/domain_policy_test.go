@@ -28,6 +28,22 @@ func TestDomainAllowlist(t *testing.T) {
 		assert.EqualError(t, policy("bad.test"), `domain "bad.test" is not allowed`)
 	})
 
+	t.Run("case insensitive", func(t *testing.T) {
+		policy, err := DomainAllowlist("ascii.test", "Mixed.Test", "xn--n38h.test")
+		require.NoError(t, err)
+		assert.NoError(t, policy("ASCII.Test"))
+		assert.NoError(t, policy("mixed.test"))
+		assert.NoError(t, policy("XN--N38H.TEST"))
+		assert.EqualError(t, policy("BAD.test"), `domain "BAD.test" is not allowed`)
+	})
+
+	t.Run("non-ASCII rune that folds to ASCII", func(t *testing.T) {
+		policy, err := DomainAllowlist("kelvin.test")
+		require.NoError(t, err)
+		// U+212A KELVIN SIGN case-folds to "k" but is not punycode.
+		assert.EqualError(t, policy("Kelvin.test"), `domain "Kelvin.test" must already be punycode encoded`)
+	})
+
 	t.Run("invalid domain in config", func(t *testing.T) {
 		_, err := DomainAllowlist("invalid/domain.test")
 		assert.EqualError(t, err, `domain "invalid/domain.test" is not a valid domain name: idna: disallowed rune U+002F`)

@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"strings"
 
+	"golang.org/x/exp/utf8string"
 	"golang.org/x/net/idna"
 )
 
@@ -43,8 +45,11 @@ func toDomainKey(domain string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("domain %q is not a valid domain name: %w", domain, err)
 	}
-	if punycode != domain {
+	// DNS names are case insensitive (RFC 4343) and ToASCII lowercases them,
+	// so compare against the lowercased input. Non-ASCII input is never
+	// punycode, even when it lowercases to ASCII (e.g. U+212A KELVIN SIGN).
+	if !utf8string.NewString(domain).IsASCII() || punycode != strings.ToLower(domain) {
 		return "", fmt.Errorf("domain %q must already be punycode encoded", domain)
 	}
-	return domain, nil
+	return punycode, nil
 }
